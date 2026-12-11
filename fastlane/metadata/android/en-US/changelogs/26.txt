@@ -1,0 +1,3 @@
+Gives Calendar Expressive its own Android app name (Calendar Expressive) and package ID so it installs alongside Fossify Calendar.
+Refines calendar views, editors, dialogs, selection bar, and floating controls to match Clock Expressive's Material 3 Expressive look and feel.
+Updates documentation, About screen, and release metadata for Calendar Expressive 1.12.3.

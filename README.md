@@ -1,59 +1,23 @@
-# Fossify Calendar
-<img alt="Logo" src="graphics/icon.webp" width="120" />
+# Calendar Expressive
 
-<a href='https://play.google.com/store/apps/details?id=org.fossify.calendar'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height=80/></a> <a href="https://f-droid.org/packages/org.fossify.calendar/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-en.svg" alt="Get it on F-Droid" height=80/></a> <a href="https://apt.izzysoft.de/fdroid/index/apk/org.fossify.calendar"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height=80/></a>
+**This redesign was made using AI agents.**
 
-Your Private & Powerful Schedule Planner
+<img alt="Calendar Expressive app icon" src="graphics/icon.webp" width="120" />
 
-Tired of cluttered calendars and privacy concerns?
+Calendar Expressive is an unofficial Android fork of [Fossify Calendar](https://github.com/FossifyOrg/Calendar), redesigned with Jetpack Compose and Material 3 Expressive. It works offline and is ad-free.
 
-Fossify Calendar is here to change that. Your open-source powerhouse for managing life, designed with privacy as its core and packed with powerful features to keep you organized.
+**[Download the APK from GitHub Releases](https://github.com/ch7amada/Calendar-Expressive/releases/latest)** · Requires Android 8.0 or later.
 
-Here's what makes Fossify Calendar different:
+Download the `.apk` from the release assets and open it on your device. Calendar Expressive 1.12.3 and later use `io.github.ch7amada.calendarexpressive` and can be installed alongside Fossify Calendar. To move your events from an older installation, export them to an `.ics` file from its settings and import the backup in Calendar Expressive. Android stores other preferences and widgets separately for each app.
 
-**🚫 AD-FREE AND PRIVATE:**  
-Your events remain yours. No ads, no tracking, no intrusive permissions.
+## Features
 
-**⏰ FLEXIBLE AND CUSTOMIZABLE:**  
-Craft events precisely with times, durations, reminders, and advanced repetition rules.
+- **Views** include agenda, daily, weekly, monthly, monthly-daily split, and yearly views with smooth navigation and quick date picking.
+- **Events & Tasks** support custom colors, reminders, advanced repetition rules, locations, time zones, and task completion tracking.
+- **Sync & Backups** support CalDAV synchronization, `.ics` import/export, and automatic scheduled backups.
+- **Celebrations** let you import public holidays, contact birthdays, and anniversaries with custom reminders.
+- **Appearance** includes light and dark modes, system dynamic colors, curated Material 3 Expressive palettes, and customizable home-screen widgets.
 
-**🔄 SEAMLESS SYNCING:**  
-Sync effortlessly with Google Calendar, Outlook, Nextcloud, Exchange, and more.
+## Upstream and license
 
-**🎨 PERSONALIZE YOUR PLANNER:**  
-Set custom sounds, looping audio streams, vibrations, and themes to match your preferences.
-
-**🌈 VIBRANT WIDGETS:**  
-Brighten your day with beautiful calendar widgets and themes for your home screen.
-
-**📅 EFFORTLESS DAY MANAGEMENT:**  
-Plan your day with ease, whether you're a busy professional or a family organizer.
-
-**🎉 IMPORT CELEBRATIONS:**  
-Never miss a birthday or anniversary! Easily import holidays and special dates.
-
-**🔍 FILTER VIEWS:**  
-Quickly find what you're looking for with event filters.
-
-**📆 MULTIPLE VIEWS:**  
-Switch between daily, weekly, monthly, yearly, and event views effortlessly.
-
-**✨ MATERIAL DESIGN ELEGANCE:**  
-Enjoy an intuitive and user-friendly interface with dynamic themes.
-
-**Plus, Fossify Calendar is open-source!**
-
-Join the vibrant community on GitHub, contribute to the project, and make it uniquely yours.
-
-Download Fossify Calendar now and experience the power of a private and customizable schedule.
-
-➡️ Explore more Fossify apps: https://www.fossify.org<br>
-➡️ Open-Source Code: https://www.github.com/FossifyOrg<br>
-➡️ Join the community on Reddit: https://www.reddit.com/r/Fossify<br>
-➡️ Connect on Telegram: https://t.me/Fossify
-
-<div align="center">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_en-US.png" width="30%">
-</div>
+The original app is maintained by Fossify. Calendar Expressive is licensed under GPL-3.0. [Fossify Calendar source](https://github.com/FossifyOrg/Calendar) · [License](LICENSE)

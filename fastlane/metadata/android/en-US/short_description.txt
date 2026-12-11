@@ -1,1 +1,1 @@
-Securely plan, schedule, and set reminders with our private calendar app.
+An unofficial Fossify Calendar fork with Material 3 Expressive design.
