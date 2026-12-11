@@ -69,6 +69,7 @@ fun YearCalendarView(
     anchorVersion: Int,
     refreshTrigger: Int,
     onVisibleYearChange: (Int) -> Unit,
+    onPickDate: () -> Unit,
     onMonthClick: (DateTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -110,13 +111,7 @@ fun YearCalendarView(
             ) {
                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous year")
             }
-            Text(
-                text = currentYear.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-            )
+            CalendarPeriodHeading(currentYear.toString(), onPickDate, Modifier.weight(1f))
             IconButton(
                 onClick = {
                     coroutineScope.launch {

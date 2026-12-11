@@ -20,7 +20,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
@@ -31,9 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,23 +69,37 @@ private const val DAY_PAGER_CENTER = DAY_PAGER_COUNT / 2
 fun DayCalendarView(
     anchorDate: DateTime,
     anchorVersion: Int,
+    animateToAnchor: Boolean,
     refreshTrigger: Int,
     selectedEventKeys: Set<String>,
     onVisibleDateChange: (DateTime) -> Unit,
     onEventClick: (Event) -> Unit,
     onEventLongClick: (Event) -> Unit,
     onToggleTaskComplete: (Long, Long, Boolean) -> Unit,
-    onCreateEventForDay: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val anchorDay = remember(anchorDate) { anchorDate.withTimeAtStartOfDay() }
+    val requestedDay = remember(anchorDate) { anchorDate.withTimeAtStartOfDay() }
+    var anchorDay by rememberSaveable { mutableStateOf(requestedDay) }
+    var lastTodayAnchor by rememberSaveable { mutableLongStateOf(Long.MIN_VALUE) }
     val pagerState = rememberPagerState(
         initialPage = DAY_PAGER_CENTER,
         pageCount = { DAY_PAGER_COUNT },
     )
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(anchorDay, anchorVersion) {
+    LaunchedEffect(requestedDay, anchorVersion) {
+        if (animateToAnchor) {
+            if (lastTodayAnchor == anchorDate.millis) return@LaunchedEffect
+            lastTodayAnchor = anchorDate.millis
+            // Keep the visible page mapped to its date while the pager moves to Today.
+            val targetPage = DAY_PAGER_CENTER + Days.daysBetween(anchorDay.toLocalDate(), requestedDay.toLocalDate()).days
+            if (targetPage in 0 until DAY_PAGER_COUNT) {
+                pagerState.animateScrollToPage(targetPage)
+                return@LaunchedEffect
+            }
+        }
+
+        anchorDay = requestedDay
         if (pagerState.currentPage != DAY_PAGER_CENTER) {
             if (abs(pagerState.currentPage - DAY_PAGER_CENTER) <= 3) {
                 pagerState.animateScrollToPage(DAY_PAGER_CENTER)
@@ -138,7 +153,6 @@ fun DayCalendarView(
                 onEventClick = onEventClick,
                 onEventLongClick = onEventLongClick,
                 onToggleTaskComplete = onToggleTaskComplete,
-                onCreateEvent = { onCreateEventForDay(Formatter.getDayCodeFromDateTime(pageDate)) },
             )
         }
     }
@@ -251,7 +265,6 @@ private fun DayPageContent(
     onEventClick: (Event) -> Unit,
     onEventLongClick: (Event) -> Unit,
     onToggleTaskComplete: (Long, Long, Boolean) -> Unit,
-    onCreateEvent: () -> Unit,
 ) {
     val context = LocalContext.current
     val config = context.config
@@ -292,10 +305,7 @@ private fun DayPageContent(
         if (events.isEmpty()) {
             item(key = "empty_$dayCode") {
                 EmptyCalendarState(
-                    title = stringResource(R.string.no_upcoming_events),
-                    actionLabel = stringResource(R.string.create_new_event),
-                    onActionClick = onCreateEvent,
-                    icon = Icons.Rounded.Add,
+                    title = stringResource(R.string.no_events_scheduled),
                 )
             }
         } else {

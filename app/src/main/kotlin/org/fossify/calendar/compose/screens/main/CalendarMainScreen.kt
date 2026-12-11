@@ -10,13 +10,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,8 +47,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -62,6 +66,7 @@ import androidx.compose.material.icons.rounded.CalendarViewDay
 import androidx.compose.material.icons.rounded.CalendarViewMonth
 import androidx.compose.material.icons.rounded.CalendarViewWeek
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -76,10 +81,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
@@ -119,12 +126,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -254,6 +261,7 @@ fun CalendarMainScreen(
     )
     var anchorDate by remember { mutableStateOf(initialFocusDate) }
     var anchorVersion by remember { mutableIntStateOf(0) }
+    var dailyTodayAnchorVersion by remember { mutableIntStateOf(-1) }
     var dayVisibleDate by remember { mutableStateOf(initialFocusDate) }
     var weekVisibleDate by remember { mutableStateOf(initialFocusDate) }
     var monthVisibleDate by remember { mutableStateOf(initialFocusDate) }
@@ -301,6 +309,7 @@ fun CalendarMainScreen(
     }
 
     val today = DateTime.now()
+    val visibleSplitDayCode = splitMonthDayCode(monthVisibleDate, selectedSplitDayCode, today)
     val visibleDate = when (activeTab) {
         CalendarMainTab.DAY -> dayVisibleDate
         CalendarMainTab.WEEK -> weekVisibleDate
@@ -313,7 +322,7 @@ fun CalendarMainScreen(
         MONTHLY_VIEW -> visibleDate.year == today.year && visibleDate.monthOfYear == today.monthOfYear
         MONTHLY_DAILY_VIEW -> visibleDate.year == today.year &&
             visibleDate.monthOfYear == today.monthOfYear &&
-            (selectedSplitDayCode.isEmpty() || selectedSplitDayCode == Formatter.getTodayCode())
+            visibleSplitDayCode == Formatter.getTodayCode()
         WEEKLY_VIEW -> {
             val end = visibleDate.plusDays(config.weeklyViewDays)
             !today.isBefore(visibleDate.withTimeAtStartOfDay()) && today.isBefore(end)
@@ -328,7 +337,7 @@ fun CalendarMainScreen(
     val topBarTitle = remember(activeViewType, visibleDate, appLauncherTitle) {
         when (activeViewType) {
             DAILY_VIEW -> Formatter.getDayTitle(context, Formatter.getDayCodeFromDateTime(visibleDate))
-            YEARLY_VIEW -> visibleDate.year.toString()
+            MONTHLY_VIEW, MONTHLY_DAILY_VIEW, YEARLY_VIEW -> null
             EVENTS_LIST_VIEW -> appLauncherTitle
             else -> {
                 val month = Formatter.getMonthName(context, visibleDate.monthOfYear)
@@ -412,7 +421,11 @@ fun CalendarMainScreen(
         val now = DateTime.now()
         anchorDate = now
         anchorVersion++
-        dayVisibleDate = now
+        if (activeViewType == DAILY_VIEW) {
+            dailyTodayAnchorVersion = anchorVersion
+        } else {
+            dayVisibleDate = now
+        }
         weekVisibleDate = now
         monthVisibleDate = now
         yearVisibleYear = now.year
@@ -425,7 +438,7 @@ fun CalendarMainScreen(
     fun currentNewEventDayCode(): String {
         return when (activeViewType) {
             DAILY_VIEW -> Formatter.getDayCodeFromDateTime(visibleDate)
-            MONTHLY_DAILY_VIEW -> selectedSplitDayCode.ifEmpty { Formatter.getTodayCode() }
+            MONTHLY_DAILY_VIEW -> visibleSplitDayCode
             else -> Formatter.getTodayCode()
         }
     }
@@ -485,6 +498,15 @@ fun CalendarMainScreen(
                         canPickDate = activeViewType != EVENTS_LIST_VIEW,
                         hasBackStack = drillStack.isNotEmpty(),
                         showTodayButton = !isShowingToday,
+                        monthAgendaShown = isMonthSplitMode,
+                        onToggleMonthAgenda = if (activeTab == CalendarMainTab.MONTH) {
+                            {
+                                isMonthSplitMode = !isMonthSplitMode
+                                onViewTypeSelected(if (isMonthSplitMode) MONTHLY_DAILY_VIEW else MONTHLY_VIEW)
+                            }
+                        } else {
+                            null
+                        },
                         showFilterButton = showFilterButton,
                         showOverflowMenu = showOverflowMenu,
                         caldavSyncEnabled = config.caldavSync,
@@ -631,6 +653,7 @@ fun CalendarMainScreen(
                                                 DayCalendarView(
                                                     anchorDate = anchorDate,
                                                     anchorVersion = anchorVersion,
+                                                    animateToAnchor = dailyTodayAnchorVersion == anchorVersion,
                                                     refreshTrigger = refreshTrigger,
                                                     selectedEventKeys = selectedEventKeys,
                                                     onVisibleDateChange = { dayVisibleDate = it },
@@ -661,9 +684,6 @@ fun CalendarMainScreen(
                                                         )
                                                     },
                                                     onToggleTaskComplete = onToggleTaskComplete,
-                                                    onCreateEventForDay = { code ->
-                                                        onCreateNewEvent(code, false, null)
-                                                    },
                                                 )
                                             }
 
@@ -698,6 +718,7 @@ fun CalendarMainScreen(
                                                     selectedEventKeys = selectedEventKeys,
                                                     onSelectedDayChange = { selectedSplitDayCode = it },
                                                     onVisibleMonthChange = { monthVisibleDate = it },
+                                                    onPickDate = { showDatePicker = true },
                                                     onDayClick = { dateTime -> drillTo(CalendarMainTab.DAY, dateTime) },
                                                     onDayLongClick = { dayCode ->
                                                         if (allowTasks) {
@@ -736,15 +757,6 @@ fun CalendarMainScreen(
                                                         )
                                                     },
                                                     onToggleTaskComplete = onToggleTaskComplete,
-                                                    onToggleSplitMode = {
-                                                        isMonthSplitMode = !isMonthSplitMode
-                                                        onViewTypeSelected(
-                                                            if (isMonthSplitMode) MONTHLY_DAILY_VIEW else MONTHLY_VIEW,
-                                                        )
-                                                    },
-                                                    onCreateEventForDay = { code ->
-                                                        onCreateNewEvent(code, false, null)
-                                                    },
                                                 )
                                             }
 
@@ -754,6 +766,7 @@ fun CalendarMainScreen(
                                                     anchorVersion = anchorVersion,
                                                     refreshTrigger = refreshTrigger,
                                                     onVisibleYearChange = { yr -> yearVisibleYear = yr },
+                                                    onPickDate = { showDatePicker = true },
                                                     onMonthClick = { monthDate ->
                                                         drillTo(CalendarMainTab.MONTH, monthDate)
                                                     },
@@ -799,7 +812,9 @@ fun CalendarMainScreen(
                                                         } else {
                                                             Icons.Rounded.Add
                                                         },
-                                                        contentDescription = stringResource(R.string.new_event),
+                                                        contentDescription = stringResource(
+                                                            if (fabMenuExpanded) R.string.close_create_menu else R.string.open_create_menu,
+                                                        ),
                                                     )
                                                 }
                                             },
@@ -860,7 +875,11 @@ fun CalendarMainScreen(
     // Dialogs
     if (showDatePicker) {
         ExpressiveDatePickerDialog(
-            initialDate = visibleDate,
+            initialDate = if (activeViewType == MONTHLY_DAILY_VIEW) {
+                Formatter.getLocalDateTimeFromCode(visibleSplitDayCode)
+            } else {
+                visibleDate
+            },
             onDismiss = { showDatePicker = false },
             onDateSelected = { year, month, day ->
                 val picked = DateTime().withDate(year, month, day).withTimeAtStartOfDay()
@@ -948,10 +967,12 @@ fun CalendarMainScreen(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MainFloatingHeader(
-    title: String,
+    title: String?,
     canPickDate: Boolean,
     hasBackStack: Boolean,
     showTodayButton: Boolean,
+    monthAgendaShown: Boolean,
+    onToggleMonthAgenda: (() -> Unit)?,
     showFilterButton: Boolean,
     showOverflowMenu: Boolean,
     caldavSyncEnabled: Boolean,
@@ -998,35 +1019,61 @@ private fun MainFloatingHeader(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(CircleShape)
-                .clickable(enabled = canPickDate, onClick = onTitleClick)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (canPickDate) {
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.go_to_date),
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+        if (title == null) {
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(onClick = onTodayClick) {
+                    Text(stringResource(org.fossify.commons.R.string.today))
+                }
+                if (onToggleMonthAgenda != null) {
+                    FilterChip(
+                        selected = monthAgendaShown,
+                        onClick = onToggleMonthAgenda,
+                        label = { Text(stringResource(R.string.show_agenda)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (monthAgendaShown) Icons.Rounded.Check else Icons.Rounded.ViewAgenda,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .clickable(enabled = canPickDate, onClick = onTitleClick)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (canPickDate) {
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.go_to_date),
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
 
         AnimatedVisibility(
-            visible = showTodayButton,
+            visible = title != null && showTodayButton,
             enter = expandHorizontally(motion.fastSpatialSpec(), expandFrom = Alignment.End) +
                 fadeIn(motion.fastEffectsSpec()),
             exit = shrinkHorizontally(motion.fastSpatialSpec(), shrinkTowards = Alignment.End) +
@@ -1185,54 +1232,68 @@ private fun MainFloatingNavigation(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        ShortNavigationBar(
+        BoxWithConstraints(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(6.dp, dockShape)
                 .clip(dockShape)
-                .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.24f)), dockShape)
-                .wrapContentWidth(),
-            containerColor = colors.surfaceContainerHighest,
-            contentColor = colors.onSurface,
-            windowInsets = WindowInsets(0),
-            arrangement = ShortNavigationBarArrangement.EqualWeight,
+                .background(colors.surfaceContainerHighest)
+                .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.24f)), dockShape),
         ) {
-            CalendarMainTab.entries.forEachIndexed { index, tab ->
-                val selected = index == activeTabIndex
-                val (containerColor, contentColor) = tabAccent(tab)
-                ShortNavigationBarItem(
-                    selected = selected,
-                    onClick = { onTabClick(index) },
-                    icon = {
-                        Icon(
-                            imageVector = if (selected) tab.filledIcon else tab.outlineIcon,
-                            contentDescription = null,
+            val labels = CalendarMainTab.entries.map { stringResource(it.labelRes) }
+            val labelStyle = MaterialTheme.typography.labelMedium
+            val textMeasurer = rememberTextMeasurer()
+            val widestLabel = with(LocalDensity.current) {
+                labels.maxOf { textMeasurer.measure(it, style = labelStyle, maxLines = 1).size.width }.toDp()
+            }
+            val itemPadding = if (landscape) 56.dp else 16.dp
+            val barWidth = maxOf(maxWidth, (widestLabel + itemPadding) * labels.size)
+            val scrollState = rememberScrollState()
+            val selectedItem = remember { BringIntoViewRequester() }
+            LaunchedEffect(activeTabIndex, barWidth, maxWidth) {
+                if (barWidth > maxWidth) selectedItem.bringIntoView()
+            }
+
+            Box(modifier = Modifier.horizontalScroll(scrollState, enabled = barWidth > maxWidth)) {
+                ShortNavigationBar(
+                    // The bar must be free to divide its width among the items.
+                    modifier = Modifier.width(barWidth).wrapContentWidth(),
+                    containerColor = colors.surfaceContainerHighest,
+                    contentColor = colors.onSurface,
+                    windowInsets = WindowInsets(0),
+                    arrangement = ShortNavigationBarArrangement.EqualWeight,
+                ) {
+                    CalendarMainTab.entries.forEachIndexed { index, tab ->
+                        val selected = index == activeTabIndex
+                        val (containerColor, contentColor) = tabAccent(tab)
+                        ShortNavigationBarItem(
+                            selected = selected,
+                            onClick = { onTabClick(index) },
+                            modifier = if (selected) Modifier.bringIntoViewRequester(selectedItem) else Modifier,
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) tab.filledIcon else tab.outlineIcon,
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(text = labels[index], style = labelStyle, maxLines = 1) },
+                            iconPosition = if (landscape) {
+                                NavigationItemIconPosition.Start
+                            } else {
+                                NavigationItemIconPosition.Top
+                            },
+                            colors = ShortNavigationBarItemDefaults.colors(
+                                selectedIconColor = contentColor,
+                                selectedTextColorTopIconPosition = colors.onSurface,
+                                selectedTextColorStartIconPosition = contentColor,
+                                selectedIndicatorColor = containerColor,
+                                unselectedIconColor = colors.onSurfaceVariant,
+                                unselectedTextColor = colors.onSurfaceVariant,
+                            ),
                         )
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 11.sp),
-                        )
-                    },
-                    iconPosition = if (landscape) {
-                        NavigationItemIconPosition.Start
-                    } else {
-                        NavigationItemIconPosition.Top
-                    },
-                    colors = ShortNavigationBarItemDefaults.colors(
-                        selectedIconColor = contentColor,
-                        selectedTextColorTopIconPosition = colors.onSurface,
-                        selectedTextColorStartIconPosition = contentColor,
-                        selectedIndicatorColor = containerColor,
-                        unselectedIconColor = colors.onSurfaceVariant,
-                        unselectedTextColor = colors.onSurfaceVariant,
-                    ),
-                )
+                    }
+                }
             }
         }
     }

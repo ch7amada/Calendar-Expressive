@@ -26,13 +26,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.ViewModule
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,9 +49,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -64,7 +68,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.calendar.R
-import org.fossify.calendar.compose.components.EmptyCalendarState
 import org.fossify.calendar.compose.components.EventAgendaCard
 import org.fossify.calendar.compose.theme.eventContainerColor
 import org.fossify.calendar.compose.theme.eventOnContainerColor
@@ -82,6 +85,10 @@ import org.fossify.calendar.models.Event
 import org.fossify.calendar.models.ListEvent
 import org.fossify.calendar.models.ListSectionDay
 import org.joda.time.DateTime
+import org.joda.time.Months
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -90,6 +97,15 @@ private const val MONTH_PAGER_CENTER = MONTH_PAGER_COUNT / 2
 private const val GRID_DAYS_COUNT = 42
 private const val DAYS_PER_WEEK = 7
 private const val MAX_CELL_EVENTS = 3
+
+internal fun splitMonthDayCode(month: DateTime, selectedDayCode: String, today: DateTime): String {
+    val selected = Formatter.getDateTimeFromCode(selectedDayCode)
+    return when {
+        selected.year == month.year && selected.monthOfYear == month.monthOfYear -> selectedDayCode
+        today.year == month.year && today.monthOfYear == month.monthOfYear -> Formatter.getDayCodeFromDateTime(today)
+        else -> Formatter.getDayCodeFromDateTime(month.withDayOfMonth(1))
+    }
+}
 
 @Composable
 fun MonthCalendarView(
@@ -101,14 +117,13 @@ fun MonthCalendarView(
     selectedEventKeys: Set<String>,
     onSelectedDayChange: (String) -> Unit,
     onVisibleMonthChange: (DateTime) -> Unit,
+    onPickDate: () -> Unit,
     onDayClick: (DateTime) -> Unit,
     onDayLongClick: (String) -> Unit,
     onEventClick: (Event) -> Unit,
     onListEventClick: (ListEvent) -> Unit,
     onListEventLongClick: (ListEvent) -> Unit,
     onToggleTaskComplete: (Long, Long, Boolean) -> Unit,
-    onToggleSplitMode: () -> Unit,
-    onCreateEventForDay: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val anchorMonthStart = remember(anchorDate) { anchorDate.withDayOfMonth(1).withTimeAtStartOfDay() }
@@ -134,11 +149,10 @@ fun MonthCalendarView(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Subtle inline navigation strip + Month / Month+Agenda toggle
         val currentVisibleMonth = anchorMonthStart.plusMonths(pagerState.currentPage - MONTH_PAGER_CENTER)
         MonthControlStrip(
             visibleMonth = currentVisibleMonth,
-            isSplitMode = isSplitMode,
+            onPickDate = onPickDate,
             onPrevMonth = {
                 coroutineScope.launch {
                     pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
@@ -151,7 +165,6 @@ fun MonthCalendarView(
                     )
                 }
             },
-            onToggleSplitMode = onToggleSplitMode,
         )
 
         HorizontalPager(
@@ -166,16 +179,23 @@ fun MonthCalendarView(
                 targetMonth = targetMonth,
                 isSplitMode = isSplitMode,
                 refreshTrigger = refreshTrigger,
-                selectedDayCode = selectedDayCode,
+                selectedDayCode = if (isSplitMode) splitMonthDayCode(targetMonth, selectedDayCode, DateTime.now()) else selectedDayCode,
                 selectedEventKeys = selectedEventKeys,
-                onSelectedDayChange = onSelectedDayChange,
+                onSelectedDayChange = { code ->
+                    val pickedMonth = Formatter.getDateTimeFromCode(code).withDayOfMonth(1).toLocalDate()
+                    val offset = Months.monthsBetween(targetMonth.toLocalDate(), pickedMonth).months
+                    val targetPage = page + offset
+                    if (targetPage in 0 until MONTH_PAGER_COUNT) {
+                        onSelectedDayChange(code)
+                        if (offset != 0) coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
+                    }
+                },
                 onDayClick = onDayClick,
                 onDayLongClick = onDayLongClick,
                 onEventClick = onEventClick,
                 onListEventClick = onListEventClick,
                 onListEventLongClick = onListEventLongClick,
                 onToggleTaskComplete = onToggleTaskComplete,
-                onCreateEventForDay = onCreateEventForDay,
             )
         }
     }
@@ -184,10 +204,9 @@ fun MonthCalendarView(
 @Composable
 private fun MonthControlStrip(
     visibleMonth: DateTime,
-    isSplitMode: Boolean,
+    onPickDate: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onToggleSplitMode: () -> Unit,
 ) {
     val context = LocalContext.current
     val monthTitle = remember(visibleMonth) {
@@ -207,31 +226,34 @@ private fun MonthControlStrip(
                 contentDescription = stringResource(R.string.accessibility_previous_month),
             )
         }
-        Text(
-            text = monthTitle,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-        )
+        CalendarPeriodHeading(monthTitle, onPickDate, Modifier.weight(1f))
         IconButton(onClick = onNextMonth) {
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = stringResource(R.string.accessibility_next_month),
             )
         }
-        FilledTonalIconButton(
-            onClick = onToggleSplitMode,
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                imageVector = if (isSplitMode) Icons.Rounded.ViewModule else Icons.Rounded.ViewAgenda,
-                contentDescription = stringResource(
-                    if (isSplitMode) R.string.monthly_view else R.string.monthly_daily_view,
-                ),
-                modifier = Modifier.size(18.dp),
-            )
-        }
+    }
+}
+
+@Composable
+internal fun CalendarPeriodHeading(title: String, onPickDate: () -> Unit, modifier: Modifier = Modifier) {
+    val goToDate = stringResource(R.string.go_to_date)
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(onClickLabel = goToDate, role = Role.Button, onClick = onPickDate)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.weight(1f, fill = false),
+            textAlign = TextAlign.Center,
+        )
+        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null)
     }
 }
 
@@ -249,7 +271,6 @@ private fun MonthPageContent(
     onListEventClick: (ListEvent) -> Unit,
     onListEventLongClick: (ListEvent) -> Unit,
     onToggleTaskComplete: (Long, Long, Boolean) -> Unit,
-    onCreateEventForDay: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val config = context.config
@@ -357,33 +378,22 @@ private fun MonthPageContent(
         // Adaptive Split View: Side-by-side on medium/expanded (>= 600dp), vertical on compact
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 600.dp
-            val filteredEvents = remember(monthEvents, selectedDayCode, targetMonth) {
+            val filteredEvents = remember(monthEvents, selectedDayCode) {
+                val selectedDate = Formatter.getDateTimeFromCode(selectedDayCode).toLocalDate()
                 monthEvents.filter { event ->
-                    if (selectedDayCode.isEmpty()) {
-                        val startDt = Formatter.getDateTimeFromTS(event.startTS)
-                        startDt.year == targetMonth.year && startDt.monthOfYear == targetMonth.monthOfYear
-                    } else {
-                        val selDate = Formatter.getDateTimeFromCode(selectedDayCode).toLocalDate()
-                        val startDate = Formatter.getDateFromTS(event.startTS)
-                        val endDate = Formatter.getDateFromTS(event.endTS)
-                        selDate in startDate..endDate
-                    }
+                    val startDate = Formatter.getDateFromTS(event.startTS)
+                    val endDate = Formatter.getDateFromTS(event.endTS)
+                    selectedDate in startDate..endDate
                 }
             }
-            val listItems = remember(filteredEvents, selectedDayCode, replaceDesc) {
+            val listItems = remember(filteredEvents, replaceDesc) {
                 context.getEventListItems(
                     events = filteredEvents,
-                    addSectionDays = selectedDayCode.isEmpty(),
+                    addSectionDays = false,
                     addSectionMonths = false,
                 )
             }
-            val agendaHeader = remember(selectedDayCode, targetMonth) {
-                if (selectedDayCode.isNotEmpty()) {
-                    Formatter.getDayTitle(context, selectedDayCode, addDayOfWeek = true)
-                } else {
-                    Formatter.getMonthName(context, targetMonth.monthOfYear)
-                }
-            }
+            val agendaHeader = Formatter.getDayTitle(context, selectedDayCode, addDayOfWeek = true)
 
             if (isWide) {
                 Row(
@@ -408,7 +418,6 @@ private fun MonthPageContent(
                     )
                     SplitDayAgendaPane(
                         headerTitle = agendaHeader,
-                        selectedDayCode = selectedDayCode.ifEmpty { Formatter.getTodayCode() },
                         listItems = listItems,
                         selectedEventKeys = selectedEventKeys,
                         dimPast = dimPast,
@@ -417,11 +426,6 @@ private fun MonthPageContent(
                         onEventClick = onListEventClick,
                         onEventLongClick = onListEventLongClick,
                         onToggleTaskComplete = onToggleTaskComplete,
-                        onCreateEvent = {
-                            onCreateEventForDay(
-                                selectedDayCode.ifEmpty { Formatter.getDayCodeFromDateTime(targetMonth) },
-                            )
-                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -448,7 +452,6 @@ private fun MonthPageContent(
                     )
                     SplitDayAgendaPane(
                         headerTitle = agendaHeader,
-                        selectedDayCode = selectedDayCode.ifEmpty { Formatter.getTodayCode() },
                         listItems = listItems,
                         selectedEventKeys = selectedEventKeys,
                         dimPast = dimPast,
@@ -457,11 +460,6 @@ private fun MonthPageContent(
                         onEventClick = onListEventClick,
                         onEventLongClick = onListEventLongClick,
                         onToggleTaskComplete = onToggleTaskComplete,
-                        onCreateEvent = {
-                            onCreateEventForDay(
-                                selectedDayCode.ifEmpty { Formatter.getDayCodeFromDateTime(targetMonth) },
-                            )
-                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -519,19 +517,24 @@ private fun FullMonthDayCell(
     modifier: Modifier = Modifier,
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val cellAlpha = if (day.isThisMonth) 1f else 0.4f
+    val dateDescription = calendarDayDescription(day.code)
+    val todayDescription = stringResource(org.fossify.commons.R.string.today)
 
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 2.dp, vertical = 3.dp)
-            .alpha(cellAlpha),
+            .semantics {
+                contentDescription = dateDescription
+                if (day.isToday) stateDescription = todayDescription
+            }
+            .padding(horizontal = 2.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val numberBg = if (day.isToday) MaterialTheme.colorScheme.primary else Color.Transparent
         val numberColor = when {
             day.isToday -> MaterialTheme.colorScheme.onPrimary
+            !day.isThisMonth -> MaterialTheme.colorScheme.onSurfaceVariant
             highlightWeekends && day.isWeekend -> weekendColor
             else -> MaterialTheme.colorScheme.onSurface
         }
@@ -548,6 +551,7 @@ private fun FullMonthDayCell(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium,
                 color = numberColor,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
 
@@ -571,7 +575,7 @@ private fun FullMonthDayCell(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 1.dp)
-                    .alpha(if (dimmed) 0.55f else 1f),
+                    .alpha(if (dimmed) 0.55f else if (day.isThisMonth) 1f else 0.75f),
                 shape = RoundedCornerShape(5.dp),
                 color = pillBg,
             ) {
@@ -630,6 +634,7 @@ private fun CompactMonthGridCard(
     onDayLongClick: (DayMonthly) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val todayDescription = stringResource(org.fossify.commons.R.string.today)
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.large,
@@ -667,18 +672,16 @@ private fun CompactMonthGridCard(
                     }
                     rowDays.forEach { day ->
                         val isSelected = day.code == selectedDayCode
-                        val bg = when {
-                            day.isToday -> MaterialTheme.colorScheme.primary
-                            isSelected -> MaterialTheme.colorScheme.primaryContainer
-                            else -> Color.Transparent
-                        }
+                        val dateDescription = calendarDayDescription(day.code)
+                        val bg = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
                         val fg = when {
-                            day.isToday -> MaterialTheme.colorScheme.onPrimary
-                            isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                            day.isToday -> MaterialTheme.colorScheme.primary
+                            !day.isThisMonth -> MaterialTheme.colorScheme.onSurfaceVariant
                             highlightWeekends && day.isWeekend -> weekendColor
                             else -> MaterialTheme.colorScheme.onSurface
                         }
-                        val border = if (isSelected && !day.isToday) {
+                        val border = if (day.isToday && !isSelected) {
                             BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                         } else {
                             null
@@ -692,8 +695,12 @@ private fun CompactMonthGridCard(
                                     onClick = { onDaySelect(day) },
                                     onLongClick = { onDayLongClick(day) },
                                 )
-                                .padding(vertical = 2.dp)
-                                .alpha(if (day.isThisMonth) 1f else 0.38f),
+                                .semantics {
+                                    contentDescription = dateDescription
+                                    selected = isSelected
+                                    if (day.isToday) stateDescription = todayDescription
+                                }
+                                .padding(vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Surface(
@@ -712,6 +719,7 @@ private fun CompactMonthGridCard(
                                             FontWeight.Medium
                                         },
                                         color = fg,
+                                        modifier = Modifier.clearAndSetSemantics {},
                                     )
                                 }
                             }
@@ -743,9 +751,18 @@ private fun CompactMonthGridCard(
 }
 
 @Composable
+private fun calendarDayDescription(dayCode: String): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(dayCode, locale) {
+        val date = Formatter.getDateTimeFromCode(dayCode)
+        LocalDate.of(date.year, date.monthOfYear, date.dayOfMonth)
+            .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale))
+    }
+}
+
+@Composable
 private fun SplitDayAgendaPane(
     headerTitle: String,
-    selectedDayCode: String,
     listItems: List<org.fossify.calendar.models.ListItem>,
     selectedEventKeys: Set<String>,
     dimPast: Boolean,
@@ -754,7 +771,6 @@ private fun SplitDayAgendaPane(
     onEventClick: (ListEvent) -> Unit,
     onEventLongClick: (ListEvent) -> Unit,
     onToggleTaskComplete: (Long, Long, Boolean) -> Unit,
-    onCreateEvent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -771,24 +787,25 @@ private fun SplitDayAgendaPane(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = "${listItems.count { it is ListEvent }}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-            )
+            if (listItems.isNotEmpty()) {
+                Text(
+                    text = "${listItems.count { it is ListEvent }}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
         }
 
         if (listItems.isEmpty()) {
-            EmptyCalendarState(
-                title = stringResource(R.string.no_upcoming_events),
-                actionLabel = stringResource(R.string.new_event),
-                onActionClick = onCreateEvent,
-                icon = Icons.Rounded.Add,
-                modifier = Modifier.weight(1f),
+            Text(
+                text = stringResource(R.string.no_events_scheduled),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
             )
         } else {
             LazyColumn(

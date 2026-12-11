@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -45,9 +47,11 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,13 +67,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -179,6 +184,8 @@ fun EventEditorScreen(
     var showMyStatusDialog by remember { mutableStateOf(false) }
     var newAttendeeEmail by remember { mutableStateOf("") }
 
+    val listState = rememberLazyListState()
+    var titleError by rememberSaveable { mutableStateOf(false) }
     val effectiveColor = if (state.eventColor != 0) state.eventColor else state.calendarColor
 
     Scaffold(
@@ -206,7 +213,14 @@ fun EventEditorScreen(
                 },
                 actions = {
                     Button(
-                        onClick = onSave,
+                        onClick = {
+                            if (state.title.isBlank()) {
+                                titleError = true
+                                listState.requestScrollToItem(0)
+                            } else {
+                                onSave()
+                            }
+                        },
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                     ) {
@@ -271,6 +285,7 @@ fun EventEditorScreen(
         },
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -280,52 +295,12 @@ fun EventEditorScreen(
         ) {
             // 1. Hero Title Card with live color bar
             item(key = "title_card") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(6.dp)
-                                .height(42.dp)
-                                .clip(CircleShape)
-                                .background(Color(effectiveColor)),
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        OutlinedTextField(
-                            value = state.title,
-                            onValueChange = onTitleChange,
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text(
-                                    text = stringResource(org.fossify.commons.R.string.title),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                )
-                            },
-                            textStyle = MaterialTheme.typography.headlineSmall,
-                            singleLine = false,
-                            maxLines = 3,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                                imeAction = ImeAction.Next,
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                            ),
-                        )
-                    }
-                }
+                EditorTitleField(
+                    title = state.title,
+                    accentColor = Color(effectiveColor),
+                    showError = titleError && state.title.isBlank(),
+                    onTitleChange = onTitleChange,
+                )
             }
 
             // 2. Date & Time Card
@@ -800,6 +775,54 @@ fun EventEditorScreen(
 }
 
 @Composable
+internal fun EditorTitleField(
+    title: String,
+    accentColor: Color,
+    showError: Boolean,
+    onTitleChange: (String) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 6.dp, height = 42.dp)
+                    .clip(CircleShape)
+                    .background(accentColor),
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                modifier = Modifier.weight(1f),
+                label = { Text(stringResource(org.fossify.commons.R.string.title)) },
+                isError = showError,
+                supportingText = if (showError) {
+                    { Text(stringResource(R.string.title_empty)) }
+                } else {
+                    null
+                },
+                textStyle = MaterialTheme.typography.headlineSmall,
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Next,
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun DateTimePillRow(
     label: String,
     dateText: String,
@@ -809,87 +832,41 @@ internal fun DateTimePillRow(
     onDateClick: () -> Unit,
     onTimeClick: () -> Unit,
 ) {
-    val pillTextColor = if (isError) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val pillContainer = if (isError) {
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val colors = MaterialTheme.colorScheme
+    val pillColors = ButtonDefaults.filledTonalButtonColors(
+        containerColor = if (isError) colors.errorContainer else colors.surfaceContainerHigh,
+        contentColor = if (isError) colors.onErrorContainer else colors.onSurface,
+    )
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(52.dp),
         )
-        Surface(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onDateClick),
-            shape = RoundedCornerShape(14.dp),
-            color = pillContainer,
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = dateText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = pillTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            FilledTonalButton(onClick = onDateClick, colors = pillColors) {
+                DateTimePillContent(Icons.Rounded.CalendarMonth, dateText)
             }
-        }
-        if (showTime) {
-            Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onTimeClick),
-                shape = RoundedCornerShape(14.dp),
-                color = pillContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccessTime,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = timeText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = pillTextColor,
-                        maxLines = 1,
-                    )
+            if (showTime) {
+                FilledTonalButton(onClick = onTimeClick, colors = pillColors) {
+                    DateTimePillContent(Icons.Rounded.AccessTime, timeText)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DateTimePillContent(icon: ImageVector, value: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+    Spacer(modifier = Modifier.width(6.dp))
+    Text(value)
 }
