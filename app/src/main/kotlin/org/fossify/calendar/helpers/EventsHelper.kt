@@ -464,6 +464,20 @@ class EventsHelper(val context: Context) {
         }
     }
 
+    fun getEventsBlocking(
+        fromTS: Long,
+        toTS: Long,
+        eventId: Long = -1L,
+        applyTypeFilter: Boolean = true,
+        searchQuery: String = ""
+    ): ArrayList<Event> {
+        var result = ArrayList<Event>()
+        getEventsSync(fromTS, toTS, eventId, applyTypeFilter, searchQuery) {
+            result = it
+        }
+        return result
+    }
+
     fun getEventsSync(
         fromTS: Long,
         toTS: Long,

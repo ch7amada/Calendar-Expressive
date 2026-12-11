@@ -1,38 +1,188 @@
 package org.fossify.calendar.activities
 
 import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.fossify.calendar.R
-import org.fossify.calendar.adapters.ManageCalendarsAdapter
-import org.fossify.calendar.databinding.ActivityManageCalendarsBinding
+import org.fossify.calendar.compose.components.CalendarColorDot
+import org.fossify.calendar.compose.components.CalendarTopBar
+import org.fossify.calendar.compose.components.ExpressiveSettingRow
+import org.fossify.calendar.compose.theme.CalendarExpressiveTheme
+import org.fossify.calendar.compose.theme.connectedRowShape
 import org.fossify.calendar.dialogs.EditCalendarDialog
 import org.fossify.calendar.extensions.eventsHelper
+import org.fossify.calendar.helpers.LOCAL_CALENDAR_ID
 import org.fossify.calendar.interfaces.DeleteCalendarsListener
 import org.fossify.calendar.models.CalendarEntity
 import org.fossify.commons.extensions.toast
-import org.fossify.commons.extensions.updateTextColors
-import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.commons.helpers.ensureBackgroundThread
 
 class ManageCalendarsActivity : SimpleActivity(), DeleteCalendarsListener {
-
-    private val binding by viewBinding(ActivityManageCalendarsBinding::inflate)
+    private var calendars by mutableStateOf<List<CalendarEntity>>(emptyList())
+    private var calendarPendingDelete by mutableStateOf<CalendarEntity?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        setupOptionsMenu()
 
-        setupEdgeToEdge(padBottomSystem = listOf(binding.manageCalendarsList))
-        setupMaterialScrollListener(binding.manageCalendarsList, binding.manageCalendarsAppbar)
+        setContent {
+            CalendarExpressiveTheme {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentWindowInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                    topBar = { CalendarTopBar(R.string.event_types, ::finish) },
+                    floatingActionButton = {
+                        FloatingActionButton(
+                            onClick = { showEditCalendarDialog() },
+                            shape = MaterialTheme.shapes.large,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.add_new_type),
+                            )
+                        }
+                    },
+                ) { innerPadding ->
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
+                        LazyColumn(
+                            modifier = Modifier
+                                .widthIn(max = 680.dp)
+                                .fillMaxSize(),
+                            contentPadding = PaddingValues(start = gutter, end = gutter, top = 16.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            itemsIndexed(
+                                items = calendars,
+                                key = { _, cal -> cal.id ?: cal.hashCode().toLong() },
+                            ) { index, calendar ->
+                                val isBuiltIn = calendar.id == LOCAL_CALENDAR_ID
+                                val subtitle = if (calendar.isSyncedCalendar()) {
+                                    calendar.caldavEmail
+                                } else {
+                                    stringResource(R.string.offline_never_synced)
+                                }
+                                Surface(
+                                    shape = connectedRowShape(
+                                        first = index == 0,
+                                        last = index == calendars.lastIndex,
+                                    ),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ) {
+                                    ExpressiveSettingRow(
+                                        title = calendar.getDisplayTitle(),
+                                        subtitle = subtitle,
+                                        leadingContent = {
+                                            CalendarColorDot(color = Color(calendar.color), size = 22.dp)
+                                        },
+                                        trailingContent = if (!isBuiltIn) {
+                                            {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (calendar.isSyncedCalendar()) {
+                                                            toast(R.string.unsync_caldav_calendar)
+                                                        } else {
+                                                            calendarPendingDelete = calendar
+                                                        }
+                                                    },
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Delete,
+                                                        contentDescription = stringResource(org.fossify.commons.R.string.delete),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = { showEditCalendarDialog(calendar) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val pending = calendarPendingDelete
+                if (pending != null) {
+                    AlertDialog(
+                        onDismissRequest = { calendarPendingDelete = null },
+                        title = { Text(pending.getDisplayTitle()) },
+                        text = { Text(stringResource(R.string.move_events_into_default)) },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    deleteCalendars(arrayListOf(pending), deleteEvents = true)
+                                    calendarPendingDelete = null
+                                },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.remove_affected_events),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    deleteCalendars(arrayListOf(pending), deleteEvents = false)
+                                    calendarPendingDelete = null
+                                },
+                            ) {
+                                Text(stringResource(org.fossify.commons.R.string.ok))
+                            }
+                        },
+                    )
+                }
+            }
+        }
 
         getCalendars()
-        updateTextColors(binding.manageCalendarsList)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        setupTopAppBar(binding.manageCalendarsAppbar, NavigationIcon.Arrow)
     }
 
     private fun showEditCalendarDialog(calendar: CalendarEntity? = null) {
@@ -42,27 +192,14 @@ class ManageCalendarsActivity : SimpleActivity(), DeleteCalendarsListener {
     }
 
     private fun getCalendars() {
-        eventsHelper.getCalendars(this, false) {
-            val adapter = ManageCalendarsAdapter(this, it, this, binding.manageCalendarsList) {
-                showEditCalendarDialog(it as CalendarEntity)
-            }
-            binding.manageCalendarsList.adapter = adapter
-        }
-    }
-
-    private fun setupOptionsMenu() {
-        binding.manageCalendarsToolbar.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.add_calendar -> showEditCalendarDialog()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
+        eventsHelper.getCalendars(this, false) { list ->
+            calendars = list
         }
     }
 
     override fun deleteCalendars(
         calendars: ArrayList<CalendarEntity>,
-        deleteEvents: Boolean
+        deleteEvents: Boolean,
     ): Boolean {
         if (calendars.any { it.caldavCalendarId != 0 }) {
             toast(R.string.unsync_caldav_calendar)
@@ -73,8 +210,8 @@ class ManageCalendarsActivity : SimpleActivity(), DeleteCalendarsListener {
 
         ensureBackgroundThread {
             eventsHelper.deleteCalendars(calendars, deleteEvents)
+            runOnUiThread { getCalendars() }
         }
-
         return true
     }
 }

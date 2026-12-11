@@ -1,6 +1,7 @@
 package org.fossify.calendar.helpers
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioManager
 import android.media.RingtoneManager
 import org.fossify.calendar.R
@@ -362,4 +363,32 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(LAST_USED_SHOW_LIST_WIDGET_HEADER, true)
         set(lastUsedShowListWidgetHeader) = prefs.edit()
             .putBoolean(LAST_USED_SHOW_LIST_WIDGET_HEADER, lastUsedShowListWidgetHeader).apply()
+
+    var appearance: CalendarAppearance
+        get() {
+            val modeOrdinal = prefs.getInt(APPEARANCE_THEME_MODE, CalendarThemeMode.System.ordinal)
+            val paletteOrdinal = prefs.getInt(APPEARANCE_PALETTE, CalendarPalette.System.ordinal)
+            val mode = CalendarThemeMode.entries.getOrElse(modeOrdinal) { CalendarThemeMode.System }
+            val palette = CalendarPalette.entries.getOrElse(paletteOrdinal) { CalendarPalette.System }
+            return CalendarAppearance(mode = mode, palette = palette)
+        }
+        set(value) {
+            prefs.edit()
+                .putInt(APPEARANCE_THEME_MODE, value.mode.ordinal)
+                .putInt(APPEARANCE_PALETTE, value.palette.ordinal)
+                .apply()
+        }
+
+    fun observeAppearance(onChange: (CalendarAppearance) -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == APPEARANCE_THEME_MODE || key == APPEARANCE_PALETTE) {
+                onChange(appearance)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 }
+
+private const val APPEARANCE_THEME_MODE = "calendar_appearance_theme_mode"
+private const val APPEARANCE_PALETTE = "calendar_appearance_palette"
