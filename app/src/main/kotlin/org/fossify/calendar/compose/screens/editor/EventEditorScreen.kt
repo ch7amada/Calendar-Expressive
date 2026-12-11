@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +53,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -79,6 +82,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import org.fossify.calendar.R
 import org.fossify.calendar.compose.components.CalendarColorDot
@@ -141,7 +145,7 @@ data class EventEditorUiState(
     val locationSuggestions: List<String> = emptyList(),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EventEditorScreen(
     state: EventEditorUiState,
@@ -208,7 +212,7 @@ fun EventEditorScreen(
                         text = stringResource(
                             if (state.isExisting) R.string.edit_event else R.string.new_event,
                         ),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                     )
                 },
                 actions = {
@@ -241,8 +245,16 @@ fun EventEditorScreen(
                             DropdownMenu(
                                 expanded = showOverflow,
                                 onDismissRequest = { showOverflow = false },
+                                modifier = Modifier.widthIn(min = 200.dp),
+                                offset = DpOffset(0.dp, 8.dp),
+                                shape = MaterialTheme.shapes.extraLarge,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
+                                val menuItemModifier = Modifier.heightIn(min = 56.dp)
+                                val menuItemPadding = PaddingValues(horizontal = 20.dp)
                                 DropdownMenuItem(
+                                    modifier = menuItemModifier,
+                                    contentPadding = menuItemPadding,
                                     text = { Text(stringResource(R.string.duplicate_event)) },
                                     leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                                     onClick = {
@@ -251,6 +263,8 @@ fun EventEditorScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    modifier = menuItemModifier,
+                                    contentPadding = menuItemPadding,
                                     text = { Text(stringResource(org.fossify.commons.R.string.share)) },
                                     leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                                     onClick = {
@@ -259,6 +273,8 @@ fun EventEditorScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    modifier = menuItemModifier,
+                                    contentPadding = menuItemPadding,
                                     text = {
                                         Text(
                                             text = stringResource(org.fossify.commons.R.string.delete),
@@ -774,6 +790,7 @@ fun EventEditorScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun EditorTitleField(
     title: String,
@@ -783,11 +800,11 @@ internal fun EditorTitleField(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -808,7 +825,8 @@ internal fun EditorTitleField(
                 } else {
                     null
                 },
-                textStyle = MaterialTheme.typography.headlineSmall,
+                textStyle = MaterialTheme.typography.headlineSmallEmphasized,
+                shape = MaterialTheme.shapes.large,
                 maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,

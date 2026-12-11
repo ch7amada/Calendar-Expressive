@@ -5,12 +5,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -18,14 +21,17 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFloatingActionButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,7 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import org.fossify.calendar.R
 import org.fossify.calendar.compose.components.CalendarColorDot
 import org.fossify.calendar.compose.components.CalendarTopBar
@@ -56,6 +65,7 @@ class ManageCalendarsActivity : SimpleActivity(), DeleteCalendarsListener {
     private var calendars by mutableStateOf<List<CalendarEntity>>(emptyList())
     private var calendarPendingDelete by mutableStateOf<CalendarEntity?>(null)
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -68,11 +78,10 @@ class ManageCalendarsActivity : SimpleActivity(), DeleteCalendarsListener {
                         .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                     topBar = { CalendarTopBar(R.string.event_types, ::finish) },
                     floatingActionButton = {
-                        FloatingActionButton(
+                        MediumFloatingActionButton(
                             onClick = { showEditCalendarDialog() },
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.tertiary,
+                            contentColor = MaterialTheme.colorScheme.onTertiary,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
@@ -150,34 +159,59 @@ class ManageCalendarsActivity : SimpleActivity(), DeleteCalendarsListener {
 
                 val pending = calendarPendingDelete
                 if (pending != null) {
-                    AlertDialog(
-                        onDismissRequest = { calendarPendingDelete = null },
-                        title = { Text(pending.getDisplayTitle()) },
-                        text = { Text(stringResource(R.string.move_events_into_default)) },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    deleteCalendars(arrayListOf(pending), deleteEvents = true)
-                                    calendarPendingDelete = null
-                                },
+                    val colors = MaterialTheme.colorScheme
+                    Dialog(onDismissRequest = { calendarPendingDelete = null }) {
+                        Surface(
+                            modifier = Modifier
+                                .widthIn(max = 440.dp)
+                                .fillMaxWidth(),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = colors.surfaceContainerHigh,
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.remove_affected_events),
-                                    color = MaterialTheme.colorScheme.error,
+                                    text = pending.getDisplayTitle(),
+                                    style = MaterialTheme.typography.titleLargeEmphasized,
+                                    modifier = Modifier.semantics { heading() },
                                 )
+                                Text(
+                                    text = stringResource(R.string.move_events_into_default),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            deleteCalendars(arrayListOf(pending), deleteEvents = false)
+                                            calendarPendingDelete = null
+                                        },
+                                        shape = CircleShape,
+                                    ) {
+                                        Text(stringResource(org.fossify.commons.R.string.ok))
+                                    }
+                                    Button(
+                                        onClick = {
+                                            deleteCalendars(arrayListOf(pending), deleteEvents = true)
+                                            calendarPendingDelete = null
+                                        },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.error,
+                                            contentColor = colors.onError,
+                                        ),
+                                    ) {
+                                        Text(stringResource(R.string.remove_affected_events))
+                                    }
+                                }
                             }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = {
-                                    deleteCalendars(arrayListOf(pending), deleteEvents = false)
-                                    calendarPendingDelete = null
-                                },
-                            ) {
-                                Text(stringResource(org.fossify.commons.R.string.ok))
-                            }
-                        },
-                    )
+                        }
+                    }
                 }
             }
         }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.fossify.calendar.compose.theme.ExpressiveActiveMiniCardShape
 import org.fossify.calendar.extensions.config
 import org.fossify.calendar.extensions.eventsHelper
 import org.fossify.calendar.extensions.getProperDayIndexInWeek
@@ -230,6 +232,7 @@ private fun YearPageGrid(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MiniMonthCard(
     year: Int,
@@ -243,26 +246,25 @@ private fun MiniMonthCard(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val monthDate = remember(year, month) { DateTime().withDate(year, month, 1) }
     val monthName = remember(month) { Formatter.getMonthName(context, month) }
     val firstDayIndex = remember(monthDate, context.config.firstDayOfWeek) {
         context.getProperDayIndexInWeek(monthDate)
     }
     val daysInMonth = remember(monthDate) { monthDate.dayOfMonth().maximumValue }
+    val cardShape = if (isCurrentMonth) ExpressiveActiveMiniCardShape else MaterialTheme.shapes.large
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(cardShape)
             .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = if (isCurrentMonth) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
+        shape = cardShape,
+        color = if (isCurrentMonth) colors.primaryContainer else colors.surfaceContainerLow,
+        contentColor = if (isCurrentMonth) colors.onPrimaryContainer else colors.onSurface,
         border = if (isCurrentMonth) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f))
+            BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
         } else {
             null
         },
@@ -274,13 +276,8 @@ private fun MiniMonthCard(
         ) {
             Text(
                 text = monthName,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (isCurrentMonth) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = if (isCurrentMonth) colors.onPrimaryContainer else colors.onSurface,
                 modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
             )
 

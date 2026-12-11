@@ -26,6 +26,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
@@ -45,6 +49,29 @@ val CalendarExpressiveShapes = Shapes(
     medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(32.dp),
+)
+
+val CalendarCondensedFamily = FontFamily(
+    Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Light),
+    Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Normal),
+    Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Medium),
+    Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.SemiBold),
+    Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.Bold),
+    Font(DeviceFontFamilyName("sans-serif-condensed"), FontWeight.ExtraBold),
+)
+
+val ExpressiveHeroCardShape = RoundedCornerShape(
+    topStart = 44.dp,
+    topEnd = 20.dp,
+    bottomEnd = 44.dp,
+    bottomStart = 20.dp,
+)
+
+val ExpressiveActiveMiniCardShape = RoundedCornerShape(
+    topStart = 28.dp,
+    topEnd = 14.dp,
+    bottomEnd = 28.dp,
+    bottomStart = 14.dp,
 )
 
 fun connectedRowShape(

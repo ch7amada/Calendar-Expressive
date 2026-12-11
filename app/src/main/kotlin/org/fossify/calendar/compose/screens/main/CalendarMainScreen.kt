@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -43,13 +45,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -69,7 +72,6 @@ import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterList
@@ -79,7 +81,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.DropdownMenu
@@ -88,7 +89,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -97,6 +97,7 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFloatingActionButton
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ShortNavigationBar
@@ -106,8 +107,7 @@ import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,19 +129,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.calendar.R
 import org.fossify.calendar.compose.components.CalendarColorDot
+import org.fossify.calendar.compose.components.CalendarSelectionBar
 import org.fossify.calendar.compose.components.EmptyCalendarState
 import org.fossify.calendar.compose.components.EventAgendaCard
 import org.fossify.calendar.compose.components.ExpressiveCalendarFilterDialog
 import org.fossify.calendar.compose.components.ExpressiveDatePickerDialog
 import org.fossify.calendar.compose.components.ExpressiveSingleChoiceDialog
+import org.fossify.calendar.compose.theme.connectedRowShape
 import org.fossify.calendar.extensions.config
 import org.fossify.calendar.extensions.eventsHelper
 import org.fossify.calendar.extensions.getEventListItems
@@ -792,70 +796,81 @@ fun CalendarMainScreen(
                             }
 
                             // Expressive Floating Action Button / FAB Menu anchored above the floating dock
-                            if (showFab) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(end = 16.dp, bottom = 12.dp),
-                                ) {
-                                    if (allowTasks) {
-                                        FloatingActionButtonMenu(
-                                            expanded = fabMenuExpanded,
-                                            button = {
-                                                ToggleFloatingActionButton(
-                                                    checked = fabMenuExpanded,
-                                                    onCheckedChange = { fabMenuExpanded = it },
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (fabMenuExpanded) {
-                                                            Icons.Rounded.Close
-                                                        } else {
-                                                            Icons.Rounded.Add
-                                                        },
-                                                        contentDescription = stringResource(
-                                                            if (fabMenuExpanded) R.string.close_create_menu else R.string.open_create_menu,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                        ) {
-                                            FloatingActionButtonMenuItem(
-                                                onClick = {
-                                                    fabMenuExpanded = false
-                                                    val allowChange = activeViewType != DAILY_VIEW &&
-                                                        activeViewType != MONTHLY_DAILY_VIEW
-                                                    onCreateNewEvent(currentNewEventDayCode(), allowChange, null)
-                                                },
-                                                text = { Text(stringResource(R.string.new_event)) },
-                                                icon = { Icon(Icons.Rounded.Event, contentDescription = null) },
-                                            )
-                                            FloatingActionButtonMenuItem(
-                                                onClick = {
-                                                    fabMenuExpanded = false
-                                                    val allowChange = activeViewType != DAILY_VIEW &&
-                                                        activeViewType != MONTHLY_DAILY_VIEW
-                                                    onCreateNewTask(currentNewEventDayCode(), allowChange, null)
-                                                },
-                                                text = { Text(stringResource(R.string.new_task)) },
-                                                icon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
-                                            )
-                                        }
-                                    } else {
-                                        FloatingActionButton(
+                            val motion = MaterialTheme.motionScheme
+                            val colors = MaterialTheme.colorScheme
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showFab,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 16.dp, bottom = 12.dp),
+                                enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                            ) {
+                                if (allowTasks) {
+                                    FloatingActionButtonMenu(
+                                        expanded = fabMenuExpanded,
+                                        button = {
+                                            ToggleFloatingActionButton(
+                                                checked = fabMenuExpanded,
+                                                onCheckedChange = { fabMenuExpanded = it },
+                                                containerColor = ToggleFloatingActionButtonDefaults.containerColor(
+                                                    initialColor = colors.tertiary,
+                                                    finalColor = colors.tertiaryContainer,
+                                                ),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (fabMenuExpanded) {
+                                                        Icons.Rounded.Close
+                                                    } else {
+                                                        Icons.Rounded.Add
+                                                    },
+                                                    contentDescription = stringResource(
+                                                        if (fabMenuExpanded) R.string.close_create_menu else R.string.open_create_menu,
+                                                    ),
+                                                    tint = if (fabMenuExpanded) {
+                                                        colors.onTertiaryContainer
+                                                    } else {
+                                                        colors.onTertiary
+                                                    },
+                                                )
+                                            }
+                                        },
+                                    ) {
+                                        FloatingActionButtonMenuItem(
                                             onClick = {
+                                                fabMenuExpanded = false
                                                 val allowChange = activeViewType != DAILY_VIEW &&
                                                     activeViewType != MONTHLY_DAILY_VIEW
                                                 onCreateNewEvent(currentNewEventDayCode(), allowChange, null)
                                             },
-                                            shape = MaterialTheme.shapes.large,
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Add,
-                                                contentDescription = stringResource(R.string.new_event),
-                                            )
-                                        }
+                                            text = { Text(stringResource(R.string.new_event)) },
+                                            icon = { Icon(Icons.Rounded.Event, contentDescription = null) },
+                                        )
+                                        FloatingActionButtonMenuItem(
+                                            onClick = {
+                                                fabMenuExpanded = false
+                                                val allowChange = activeViewType != DAILY_VIEW &&
+                                                    activeViewType != MONTHLY_DAILY_VIEW
+                                                onCreateNewTask(currentNewEventDayCode(), allowChange, null)
+                                            },
+                                            text = { Text(stringResource(R.string.new_task)) },
+                                            icon = { Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null) },
+                                        )
+                                    }
+                                } else {
+                                    MediumFloatingActionButton(
+                                        onClick = {
+                                            val allowChange = activeViewType != DAILY_VIEW &&
+                                                activeViewType != MONTHLY_DAILY_VIEW
+                                            onCreateNewEvent(currentNewEventDayCode(), allowChange, null)
+                                        },
+                                        containerColor = colors.tertiary,
+                                        contentColor = colors.onTertiary,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = stringResource(R.string.new_event),
+                                        )
                                     }
                                 }
                             }
@@ -1147,7 +1162,7 @@ private fun MainFloatingHeader(
                     shape = MaterialTheme.shapes.extraLarge,
                     containerColor = colors.surfaceContainerHigh,
                 ) {
-                    val itemModifier = Modifier.heightIn(min = 52.dp)
+                    val itemModifier = Modifier.heightIn(min = 56.dp)
                     val itemPadding = PaddingValues(horizontal = 20.dp)
                     DropdownMenuItem(
                         modifier = itemModifier,
@@ -1217,6 +1232,7 @@ private fun MainFloatingNavigation(
     val colors = MaterialTheme.colorScheme
     val config = LocalConfiguration.current
     val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val largeText = LocalDensity.current.fontScale > 1.3f
     val dockShape = CircleShape
     val bottomInsets = WindowInsets.navigationBars.union(WindowInsets.ime)
         .union(WindowInsets.displayCutout)
@@ -1227,14 +1243,14 @@ private fun MainFloatingNavigation(
             .fillMaxWidth()
             .windowInsetsPadding(bottomInsets)
             .padding(
-                horizontal = if (config.screenWidthDp < 360) 12.dp else 20.dp,
+                horizontal = if (largeText || config.screenWidthDp < 360) 8.dp else 20.dp,
                 vertical = if (landscape) 4.dp else 12.dp,
             ),
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = 560.dp)
+                .widthIn(max = if (landscape && largeText) 720.dp else 560.dp)
                 .fillMaxWidth()
                 .shadow(6.dp, dockShape)
                 .clip(dockShape)
@@ -1247,8 +1263,12 @@ private fun MainFloatingNavigation(
             val widestLabel = with(LocalDensity.current) {
                 labels.maxOf { textMeasurer.measure(it, style = labelStyle, maxLines = 1).size.width }.toDp()
             }
-            val itemPadding = if (landscape) 56.dp else 16.dp
-            val barWidth = maxOf(maxWidth, (widestLabel + itemPadding) * labels.size)
+            val itemPadding = if (landscape) 52.dp else 12.dp
+            val barWidth = if (largeText) {
+                maxOf(maxWidth, (widestLabel + itemPadding) * labels.size)
+            } else {
+                maxWidth
+            }
             val scrollState = rememberScrollState()
             val selectedItem = remember { BringIntoViewRequester() }
             LaunchedEffect(activeTabIndex, barWidth, maxWidth) {
@@ -1277,7 +1297,15 @@ private fun MainFloatingNavigation(
                                     contentDescription = null,
                                 )
                             },
-                            label = { Text(text = labels[index], style = labelStyle, maxLines = 1) },
+                            label = {
+                                Text(
+                                    text = labels[index],
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                                )
+                            },
                             iconPosition = if (landscape) {
                                 NavigationItemIconPosition.Start
                             } else {
@@ -1308,7 +1336,6 @@ private fun tabAccent(tab: CalendarMainTab): Pair<Color, Color> = with(MaterialT
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionTopBar(
     selectedCount: Int,
@@ -1316,31 +1343,24 @@ private fun SelectionTopBar(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-        navigationIcon = {
-            IconButton(onClick = onClear) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-        title = {
-            Text(
-                text = "$selectedCount",
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        actions = {
-            IconButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, contentDescription = stringResource(org.fossify.commons.R.string.share))
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(org.fossify.commons.R.string.delete))
-            }
-        },
-    )
+    val headerInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+        .union(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(headerInsets)
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        CalendarSelectionBar(
+            count = selectedCount,
+            onClose = onClear,
+            onShare = onShare,
+            onDelete = onDelete,
+            modifier = Modifier.widthIn(max = 680.dp),
+        )
+    }
 }
 
 @Composable
@@ -1514,11 +1534,11 @@ private fun CalendarSearchOverlay(
         LazyColumn(
             modifier = modifier,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            items(
+            itemsIndexed(
                 items = listItems,
-                key = { item ->
+                key = { _, item ->
                     when (item) {
                         is ListSectionMonth -> "sm_${item.title}"
                         is ListSectionDay -> "sd_${item.code}"
@@ -1526,31 +1546,33 @@ private fun CalendarSearchOverlay(
                         else -> item.hashCode()
                     }
                 },
-            ) { item ->
+            ) { index, item ->
                 when (item) {
                     is ListSectionMonth -> {
                         Text(
                             text = item.title,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(top = 14.dp, bottom = 6.dp, start = 4.dp),
                         )
                     }
 
                     is ListSectionDay -> {
                         Text(
                             text = item.title,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.titleSmall,
                             color = if (item.isToday) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp, start = 4.dp),
                         )
                     }
 
                     is ListEvent -> {
+                        val isFirstInGroup = listItems.getOrNull(index - 1) !is ListEvent
+                        val isLastInGroup = listItems.getOrNull(index + 1) !is ListEvent
                         val timeLabel = if (item.isAllDay) {
                             stringResource(R.string.all_day)
                         } else {
@@ -1567,6 +1589,7 @@ private fun CalendarSearchOverlay(
                             title = item.title,
                             timeLabel = timeLabel,
                             accentColorInt = item.color,
+                            shape = connectedRowShape(first = isFirstInGroup, last = isLastInGroup),
                             subtitle = if (config.replaceDescription) "" else item.description,
                             location = item.location,
                             isTask = item.isTask,

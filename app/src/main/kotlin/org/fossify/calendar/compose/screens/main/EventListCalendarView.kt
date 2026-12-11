@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +49,8 @@ import kotlinx.coroutines.withContext
 import org.fossify.calendar.R
 import org.fossify.calendar.compose.components.EmptyCalendarState
 import org.fossify.calendar.compose.components.EventAgendaCard
+import org.fossify.calendar.compose.theme.CalendarCondensedFamily
+import org.fossify.calendar.compose.theme.connectedRowShape
 import org.fossify.calendar.extensions.config
 import org.fossify.calendar.extensions.eventsHelper
 import org.fossify.calendar.extensions.getEventListItems
@@ -201,13 +203,13 @@ fun EventListCalendarView(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         item(key = "load_earlier") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 FilledTonalButton(
@@ -226,9 +228,9 @@ fun EventListCalendarView(
             }
         }
 
-        items(
+        itemsIndexed(
             items = listItems,
-            key = { item ->
+            key = { _, item ->
                 when (item) {
                     is ListSectionMonth -> "month_${item.title}"
                     is ListSectionDay -> "day_${item.code}"
@@ -236,14 +238,14 @@ fun EventListCalendarView(
                     else -> item.hashCode()
                 }
             },
-        ) { item ->
+        ) { index, item ->
             when (item) {
                 is ListSectionMonth -> {
                     Text(
                         text = item.title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp, start = 4.dp),
+                        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp, start = 4.dp),
                     )
                 }
 
@@ -252,6 +254,8 @@ fun EventListCalendarView(
                 }
 
                 is ListEvent -> {
+                    val isFirstInGroup = listItems.getOrNull(index - 1) !is ListEvent
+                    val isLastInGroup = listItems.getOrNull(index + 1) !is ListEvent
                     val timeLabel = if (item.isAllDay) {
                         stringResource(R.string.all_day)
                     } else {
@@ -270,6 +274,7 @@ fun EventListCalendarView(
                         title = item.title,
                         timeLabel = timeLabel,
                         accentColorInt = item.color,
+                        shape = connectedRowShape(first = isFirstInGroup, last = isLastInGroup),
                         subtitle = if (replaceDesc) "" else item.description,
                         location = item.location,
                         isTask = item.isTask,
@@ -324,7 +329,7 @@ private fun ScheduleDayHeader(section: ListSectionDay) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 2.dp),
+            .padding(top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -338,8 +343,10 @@ private fun ScheduleDayHeader(section: ListSectionDay) {
         ) {
             Text(
                 text = dayNumber,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = CalendarCondensedFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
                 color = if (section.isToday) {
                     MaterialTheme.colorScheme.onPrimary
                 } else {

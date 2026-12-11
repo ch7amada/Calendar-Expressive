@@ -1,5 +1,7 @@
 package org.fossify.calendar.compose.screens.main
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,12 +49,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.calendar.R
 import org.fossify.calendar.compose.components.EmptyCalendarState
 import org.fossify.calendar.compose.components.EventAgendaCard
+import org.fossify.calendar.compose.theme.CalendarCondensedFamily
+import org.fossify.calendar.compose.theme.ExpressiveHeroCardShape
+import org.fossify.calendar.compose.theme.connectedRowShape
 import org.fossify.calendar.extensions.config
 import org.fossify.calendar.extensions.eventsHelper
 import org.fossify.calendar.extensions.getFirstDayOfWeekDt
@@ -158,6 +165,7 @@ fun DayCalendarView(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WeekStripBar(
     focusedDate: DateTime,
@@ -179,13 +187,15 @@ private fun WeekStripBar(
     val dayLetters = remember(resources) {
         resources.getStringArray(org.fossify.commons.R.array.week_day_letters)
     }
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
@@ -208,21 +218,34 @@ private fun WeekStripBar(
                 val dayCode = Formatter.getDayCodeFromDateTime(day)
                 val isSelected = dayCode == Formatter.getDayCodeFromDateTime(focusedDate)
                 val isToday = dayCode == todayCode
-                val bg = when {
-                    isSelected -> MaterialTheme.colorScheme.primary
-                    isToday -> MaterialTheme.colorScheme.primaryContainer
-                    else -> Color.Transparent
-                }
-                val fg = when {
-                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                    isToday -> MaterialTheme.colorScheme.onPrimaryContainer
-                    else -> MaterialTheme.colorScheme.onSurface
-                }
+                val bg by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> colors.primary
+                        isToday -> colors.primaryContainer
+                        else -> Color.Transparent
+                    },
+                    animationSpec = motion.fastEffectsSpec(),
+                    label = "day_strip_bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> colors.onPrimary
+                        isToday -> colors.onPrimaryContainer
+                        else -> colors.onSurface
+                    },
+                    animationSpec = motion.fastEffectsSpec(),
+                    label = "day_strip_fg",
+                )
+                val corner by animateDpAsState(
+                    targetValue = if (isSelected) 12.dp else 20.dp,
+                    animationSpec = motion.fastSpatialSpec(),
+                    label = "day_strip_corner",
+                )
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(corner.coerceAtLeast(0.dp)))
                         .background(bg)
                         .clickable { onSelectDate(day) }
                         .padding(vertical = 6.dp),
@@ -292,14 +315,17 @@ private fun DayPageContent(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         item(key = "hero_$dayCode") {
-            DayHeroCard(
-                date = date,
-                isToday = isToday,
-                eventCount = events.size,
-            )
+            Column {
+                DayHeroCard(
+                    date = date,
+                    isToday = isToday,
+                    eventCount = events.size,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
         }
 
         if (events.isEmpty()) {
@@ -309,10 +335,10 @@ private fun DayPageContent(
                 )
             }
         } else {
-            items(
+            itemsIndexed(
                 items = events,
-                key = { "${it.id}_${it.startTS}" },
-            ) { event ->
+                key = { _, it -> "${it.id}_${it.startTS}" },
+            ) { index, event ->
                 val startTime = Formatter.getTimeFromTS(context, event.startTS)
                 val endTime = Formatter.getTimeFromTS(context, event.endTS)
                 val timeLabel = when {
@@ -331,6 +357,7 @@ private fun DayPageContent(
                     title = event.title,
                     timeLabel = timeLabel,
                     accentColorInt = event.color,
+                    shape = connectedRowShape(first = index == 0, last = index == events.lastIndex),
                     subtitle = if (replaceDesc) "" else event.description,
                     location = event.location,
                     isTask = event.isTask(),
@@ -352,6 +379,7 @@ private fun DayPageContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DayHeroCard(
     date: DateTime,
@@ -359,80 +387,92 @@ private fun DayHeroCard(
     eventCount: Int,
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val weekdayName = remember(date) { date.toString("EEEE") }
     val monthAndYear = remember(date) {
         "${Formatter.getMonthName(context, date.monthOfYear)} ${date.year}"
     }
+    val cardContainer = if (isToday) colors.primaryContainer else colors.surfaceContainerHigh
+    val cardContent = if (isToday) colors.onPrimaryContainer else colors.onSurface
+    val innerPillContainer = if (isToday) colors.primary else colors.surfaceContainerLow
+    val innerPillContent = if (isToday) colors.onPrimary else colors.onSurface
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = if (isToday) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
+        shape = ExpressiveHeroCardShape,
+        color = cardContainer,
+        contentColor = cardContent,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isToday) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontFamily = CalendarCondensedFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 52.sp,
+                            lineHeight = 52.sp,
+                        ),
+                        color = cardContent,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = date.dayOfMonth.toString(),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = if (isToday) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            text = weekdayName,
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
+                            color = cardContent,
+                        )
+                        Text(
+                            text = monthAndYear,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cardContent.copy(alpha = 0.8f),
                         )
                     }
-                }
-                Column {
-                    Text(
-                        text = weekdayName,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = monthAndYear,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
 
             Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = innerPillContainer,
+                contentColor = innerPillContent,
             ) {
-                Text(
-                    text = if (isToday) {
-                        "${stringResource(org.fossify.commons.R.string.today)} · $eventCount"
-                    } else {
-                        "$eventCount"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (isToday) {
+                            stringResource(org.fossify.commons.R.string.today)
+                        } else {
+                            weekdayName
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = "$eventCount",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(innerPillContent.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package org.fossify.calendar.compose.screens.main
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.calendar.R
 import org.fossify.calendar.compose.components.EventAgendaCard
+import org.fossify.calendar.compose.theme.connectedRowShape
 import org.fossify.calendar.compose.theme.eventContainerColor
 import org.fossify.calendar.compose.theme.eventOnContainerColor
 import org.fossify.calendar.extensions.config
@@ -236,6 +239,7 @@ private fun MonthControlStrip(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CalendarPeriodHeading(title: String, onPickDate: () -> Unit, modifier: Modifier = Modifier) {
     val goToDate = stringResource(R.string.go_to_date)
@@ -249,7 +253,7 @@ internal fun CalendarPeriodHeading(title: String, onPickDate: () -> Unit, modifi
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             modifier = Modifier.weight(1f, fill = false),
             textAlign = TextAlign.Center,
         )
@@ -310,8 +314,8 @@ private fun MonthPageContent(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            shape = MaterialTheme.shapes.large,
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
@@ -620,7 +624,7 @@ private fun FullMonthDayCell(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CompactMonthGridCard(
     days: List<DayMonthly>,
@@ -635,9 +639,10 @@ private fun CompactMonthGridCard(
     modifier: Modifier = Modifier,
 ) {
     val todayDescription = stringResource(org.fossify.commons.R.string.today)
+    val motion = MaterialTheme.motionScheme
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -673,14 +678,22 @@ private fun CompactMonthGridCard(
                     rowDays.forEach { day ->
                         val isSelected = day.code == selectedDayCode
                         val dateDescription = calendarDayDescription(day.code)
-                        val bg = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                        val fg = when {
-                            isSelected -> MaterialTheme.colorScheme.onPrimary
-                            day.isToday -> MaterialTheme.colorScheme.primary
-                            !day.isThisMonth -> MaterialTheme.colorScheme.onSurfaceVariant
-                            highlightWeekends && day.isWeekend -> weekendColor
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
+                        val bg by animateColorAsState(
+                            targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            animationSpec = motion.fastEffectsSpec(),
+                            label = "split_day_bg",
+                        )
+                        val fg by animateColorAsState(
+                            targetValue = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                day.isToday -> MaterialTheme.colorScheme.primary
+                                !day.isThisMonth -> MaterialTheme.colorScheme.onSurfaceVariant
+                                highlightWeekends && day.isWeekend -> weekendColor
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            animationSpec = motion.fastEffectsSpec(),
+                            label = "split_day_fg",
+                        )
                         val border = if (day.isToday && !isSelected) {
                             BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                         } else {
@@ -760,6 +773,7 @@ private fun calendarDayDescription(dayCode: String): String {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SplitDayAgendaPane(
     headerTitle: String,
@@ -784,7 +798,7 @@ private fun SplitDayAgendaPane(
         ) {
             Text(
                 text = headerTitle,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (listItems.isNotEmpty()) {
@@ -813,18 +827,18 @@ private fun SplitDayAgendaPane(
                     .fillMaxWidth()
                     .weight(1f),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                items(
+                itemsIndexed(
                     items = listItems,
-                    key = { item ->
+                    key = { _, item ->
                         when (item) {
                             is ListEvent -> "ev_${item.id}_${item.startTS}"
                             is ListSectionDay -> "day_${item.code}"
                             else -> item.hashCode()
                         }
                     },
-                ) { item ->
+                ) { index, item ->
                     when (item) {
                         is ListSectionDay -> {
                             Text(
@@ -835,11 +849,13 @@ private fun SplitDayAgendaPane(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp),
+                                modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
                             )
                         }
 
                         is ListEvent -> {
+                            val isFirstInGroup = listItems.getOrNull(index - 1) !is ListEvent
+                            val isLastInGroup = listItems.getOrNull(index + 1) !is ListEvent
                             val timeLabel = if (item.isAllDay) {
                                 stringResource(R.string.all_day)
                             } else {
@@ -857,6 +873,7 @@ private fun SplitDayAgendaPane(
                                 title = item.title,
                                 timeLabel = timeLabel,
                                 accentColorInt = item.color,
+                                shape = connectedRowShape(first = isFirstInGroup, last = isLastInGroup),
                                 subtitle = if (replaceDesc) "" else item.description,
                                 location = item.location,
                                 isTask = item.isTask,

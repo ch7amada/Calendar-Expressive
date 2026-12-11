@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -228,6 +231,7 @@ fun <T> ExpressiveSingleChoiceDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveCalendarFilterDialog(
     title: String,
@@ -239,64 +243,110 @@ fun ExpressiveCalendarFilterDialog(
     val selected = remember(selectedIds) {
         mutableStateListOf<String>().apply { addAll(selectedIds) }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 400.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .semantics { paneTitle = title },
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colors.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(calendars, key = { it.id ?: it.hashCode().toLong() }) { calendar ->
-                    val idStr = calendar.id.toString()
-                    val isChecked = selected.contains(idStr)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Checkbox) {
-                                if (isChecked) selected.remove(idStr) else selected.add(idStr)
-                            }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = isChecked, onCheckedChange = null)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        CalendarColorDot(color = Color(calendar.color), size = 14.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = calendar.getDisplayTitle(),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    modifier = Modifier.semantics { heading() },
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    itemsIndexed(
+                        items = calendars,
+                        key = { _, cal -> cal.id ?: cal.hashCode().toLong() },
+                    ) { index, calendar ->
+                        val idStr = calendar.id.toString()
+                        val isChecked = selected.contains(idStr)
+                        val first = index == 0
+                        val last = index == calendars.lastIndex
+                        val topCorner by animateDpAsState(
+                            targetValue = if (isChecked) 16.dp else if (first) 20.dp else 6.dp,
+                            animationSpec = motion.fastSpatialSpec(),
+                            label = "filter_top_corner",
                         )
+                        val bottomCorner by animateDpAsState(
+                            targetValue = if (isChecked) 16.dp else if (last) 20.dp else 6.dp,
+                            animationSpec = motion.fastSpatialSpec(),
+                            label = "filter_bottom_corner",
+                        )
+                        val rowColor by animateColorAsState(
+                            targetValue = if (isChecked) colors.primaryContainer else colors.surfaceContainerLow,
+                            animationSpec = motion.fastEffectsSpec(),
+                            label = "filter_row_color",
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(
+                                topStart = topCorner.coerceAtLeast(0.dp),
+                                topEnd = topCorner.coerceAtLeast(0.dp),
+                                bottomStart = bottomCorner.coerceAtLeast(0.dp),
+                                bottomEnd = bottomCorner.coerceAtLeast(0.dp),
+                            ),
+                            color = rowColor,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clickable(role = Role.Checkbox) {
+                                        if (isChecked) selected.remove(idStr) else selected.add(idStr)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = isChecked, onCheckedChange = null)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                CalendarColorDot(color = Color(calendar.color), size = 14.dp)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = calendar.getDisplayTitle(),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (isChecked) colors.onPrimaryContainer else colors.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = onDismiss, shape = CircleShape) {
+                        Text(stringResource(org.fossify.commons.R.string.cancel))
+                    }
+                    Button(
+                        onClick = {
+                            onConfirm(selected.toSet())
+                            onDismiss()
+                        },
+                        shape = CircleShape,
+                    ) {
+                        Text(stringResource(org.fossify.commons.R.string.ok))
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(selected.toSet())
-                    onDismiss()
-                },
-            ) {
-                Text(stringResource(org.fossify.commons.R.string.ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(org.fossify.commons.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveConfirmationDialog(
     title: String,
@@ -307,42 +357,56 @@ fun ExpressiveConfirmationDialog(
     onDismiss: () -> Unit,
     isDestructive: Boolean = false,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        },
-        text = {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm()
-                    onDismiss()
-                },
+    val colors = MaterialTheme.colorScheme
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 440.dp)
+                .fillMaxWidth()
+                .semantics { paneTitle = title },
+            shape = MaterialTheme.shapes.extraLarge,
+            color = colors.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    text = confirmText,
-                    color = if (isDestructive) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
+                    text = title,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    modifier = Modifier.semantics { heading() },
                 )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = onDismiss, shape = CircleShape) {
+                        Text(text = dismissText)
+                    }
+                    Button(
+                        onClick = {
+                            onConfirm()
+                            onDismiss()
+                        },
+                        shape = CircleShape,
+                        colors = if (isDestructive) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = colors.error,
+                                contentColor = colors.onError,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                    ) {
+                        Text(text = confirmText)
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = dismissText)
-            }
-        },
-    )
+        }
+    }
 }
